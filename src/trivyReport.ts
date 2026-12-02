@@ -79,3 +79,51 @@ export function resourceLabelFor(report: any): string {
   }
   return report?.metadata?.name ?? 'unknown';
 }
+
+/**
+ * Report-level context common to most Trivy report kinds (everything outside
+ * the per-finding arrays). One instance is shared by all rows flattened from
+ * the same report, so attaching it to each row costs a single reference.
+ */
+export interface ReportMeta {
+  reportName?: string;
+  reportKind?: string;
+  image?: string;
+  digest?: string;
+  osFamily?: string;
+  osName?: string;
+  // True when the OS has reached end of service life - no more security fixes.
+  osEosl?: boolean;
+  scanner?: string;
+  updateTimestamp?: string;
+}
+
+export function reportMetaFor(report: any): ReportMeta {
+  const body = report?.report ?? {};
+  const artifact = body.artifact ?? {};
+  const registry = body.registry?.server;
+  let image: string | undefined;
+  if (artifact.repository) {
+    image = `${registry ? `${registry}/` : ''}${artifact.repository}${artifact.tag ? `:${artifact.tag}` : ''}`;
+  }
+  const scanner = body.scanner;
+  return {
+    reportName: report?.metadata?.name,
+    reportKind: report?.kind,
+    image,
+    digest: artifact.digest || undefined,
+    osFamily: body.os?.family || undefined,
+    osName: body.os?.name || undefined,
+    osEosl: typeof body.os?.eosl === 'boolean' ? body.os.eosl : undefined,
+    scanner: scanner?.name ? [scanner.name, scanner.version].filter(Boolean).join(' ') : undefined,
+    updateTimestamp: body.updateTimestamp ?? report?.metadata?.creationTimestamp,
+  };
+}
+
+export function formatTimestamp(value?: string): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}

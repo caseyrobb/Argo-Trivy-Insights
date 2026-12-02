@@ -1,4 +1,4 @@
-import { applicationFor, resourceLabelFor, scopeFor } from './trivyReport';
+import { applicationFor, ReportMeta, reportMetaFor, resourceLabelFor, scopeFor } from './trivyReport';
 
 export interface ExposedSecretRow {
   id: string;
@@ -10,6 +10,7 @@ export interface ExposedSecretRow {
   title?: string;
   target?: string;
   match?: string;
+  meta: ReportMeta;
 }
 
 export function flattenExposedSecretReports(reports: unknown[]): ExposedSecretRow[] {
@@ -23,6 +24,7 @@ export function flattenExposedSecretReports(reports: unknown[]): ExposedSecretRo
     if (!Array.isArray(secrets)) {
       continue;
     }
+    const meta = reportMetaFor(report);
 
     for (const secret of secrets) {
       if (!secret?.ruleID) {
@@ -38,6 +40,7 @@ export function flattenExposedSecretReports(reports: unknown[]): ExposedSecretRo
         title: secret.title,
         target: secret.target,
         match: secret.match,
+        meta,
       });
     }
   }

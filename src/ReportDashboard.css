@@ -655,3 +655,65 @@
 .rd-flyout-section--remediation h6 i {
   color: #128a6a;
 }
+
+/* Label/value pairs inside a flyout section (FlyoutFacts). */
+.rd-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.4em 1.2em;
+  margin: 0;
+}
+
+.rd-facts dt {
+  font-weight: 600;
+  color: var(--tv-muted);
+}
+
+.rd-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--tv-text);
+}
+
+.rd-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.rd-flyout-section--warning {
+  background: rgba(233, 164, 0, 0.08);
+  border-color: rgba(233, 164, 0, 0.35);
+}
+
+.rd-flyout-section--warning h6,
+.rd-flyout-section--warning h6 i {
+  color: #a87500;
+}
+
+.rd-cvss-list {
+  margin-top: 0.75em !important;
+}
+
+.rd-cvss-list li {
+  background: var(--tv-surface);
+  border: 1px solid var(--tv-border-soft);
+  border-radius: 6px;
+  padding: 0.5em 0.8em;
+}
+
+.rd-view-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75em;
+}
+
+.rd-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rd-status--pass { color: #18be94; }
+.rd-status--fail { color: #e0311f; }

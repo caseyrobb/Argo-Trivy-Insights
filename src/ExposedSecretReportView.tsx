@@ -1,7 +1,9 @@
 import * as React from 'react';
 
+import { DetailFlyout, FlyoutFacts, FlyoutSection, NotAvailable, useFlyout } from './DetailFlyout';
 import { ExposedSecretRow, flattenExposedSecretReports } from './exposedSecretReport';
 import { ReportCleanState, ReportDashboard, ReportDashboardColumn } from './ReportDashboard';
+import { ReportMetaSection, ScopePills } from './ReportMetaSection';
 
 interface ExposedSecretReportViewProps {
   reports: unknown[];
@@ -59,23 +61,67 @@ export const ExposedSecretReportView: React.FC<ExposedSecretReportViewProps> = (
 }) => {
   const rows = React.useMemo(() => flattenExposedSecretReports(reports), [reports]);
   const columns = React.useMemo(() => buildColumns(showScope), [showScope]);
+  const flyout = useFlyout<ExposedSecretRow>();
 
   if (rows.length === 0) {
     return <ReportCleanState message={cleanMessage} />;
   }
 
+  const row = flyout.row;
   return (
-    <ReportDashboard
-      rows={rows}
-      columns={columns}
-      rowKey={rowKey}
-      searchPlaceholder="Filter by rule, resource, category or target..."
-      searchPredicate={searchPredicate}
-      defaultSortKey="severity"
-      emptyMessage="No exposed secrets match your filters."
-      distributionLabel="Exposed Secret Distribution"
-      exportFileLabel={exportFileLabel}
-      showNamespaceFilter={showScope}
-    />
+    <>
+      <ReportDashboard
+        rows={rows}
+        columns={columns}
+        rowKey={rowKey}
+        searchPlaceholder="Filter by rule, resource, category or target..."
+        searchPredicate={searchPredicate}
+        defaultSortKey="severity"
+        emptyMessage="No exposed secrets match your filters."
+        distributionLabel="Exposed Secret Distribution"
+        exportFileLabel={exportFileLabel}
+        onRowClick={flyout.show}
+        showNamespaceFilter={showScope}
+      />
+      <DetailFlyout
+        open={flyout.open}
+        onClose={flyout.close}
+        severity={row?.severity}
+        eyebrow={row?.title && row.title !== row.id ? row.id : undefined}
+        title={row ? row.title ?? row.id : ''}
+        meta={
+          row && (
+            <ScopePills
+              severity={row.severity}
+              category={row.category}
+              resource={row.resource}
+              namespace={row.namespace}
+              showNamespace={showScope}
+            />
+          )
+        }
+      >
+        {row && (
+          <>
+            <FlyoutSection icon="fas fa-file-code" title="Location">
+              <FlyoutFacts facts={[['Target', row.target && <span className="rd-mono">{row.target}</span>]]} />
+            </FlyoutSection>
+            <FlyoutSection icon="fas fa-terminal" title="Match" className="rd-flyout-section--messages">
+              {/* Trivy already redacts the secret value in `match`. */}
+              {row.match ? (
+                <ul>
+                  <li>{row.match}</li>
+                </ul>
+              ) : (
+                <p>
+                  <NotAvailable />
+                </p>
+              )}
+            </FlyoutSection>
+            <ReportMetaSection meta={row.meta} />
+          </>
+        )}
+      </DetailFlyout>
+    </>
   );
 };

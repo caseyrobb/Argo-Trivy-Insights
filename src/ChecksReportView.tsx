@@ -1,7 +1,10 @@
 import * as React from 'react';
 
-import { ChecksRow, flattenChecksReports } from './checksReport';
+import { ChecksRow, countPassedChecks, flattenChecksReports } from './checksReport';
+import { DetailFlyout, FlyoutFacts, FlyoutSection, NotAvailable, useFlyout } from './DetailFlyout';
 import { ReportCleanState, ReportDashboard, ReportDashboardColumn } from './ReportDashboard';
+import { ReportMetaSection, ScopePills } from './ReportMetaSection';
+import { getUrlParam, setUrlParam } from './urlState';
 
 interface ChecksReportViewProps {
   reports: unknown[];
@@ -13,7 +16,14 @@ interface ChecksReportViewProps {
   showScope?: boolean;
 }
 
-function buildColumns(showScope: boolean): Array<ReportDashboardColumn<ChecksRow>> {
+function scopeText(row: ChecksRow): string {
+  if (row.scopeType && row.scopeValue) {
+    return `${row.scopeType}: ${row.scopeValue}`;
+  }
+  return row.scopeValue ?? row.scopeType ?? '';
+}
+
+function buildColumns(showScope: boolean, showStatus: boolean): Array<ReportDashboardColumn<ChecksRow>> {
   const columns: Array<ReportDashboardColumn<ChecksRow>> = [
     { key: 'id', label: 'Check ID', render: (row) => row.id },
   ];
@@ -38,11 +48,31 @@ function buildColumns(showScope: boolean): Array<ReportDashboardColumn<ChecksRow
     }
   );
 
+  if (showStatus) {
+    columns.push({
+      key: 'status',
+      label: 'Status',
+      // Failed first when sorted ascending.
+      sortValue: (row) => (row.success ? 1 : 0),
+      csvValue: (row) => (row.success ? 'PASS' : 'FAIL'),
+      render: (row) =>
+        row.success ? (
+          <span className="rd-status rd-status--pass">
+            <i className="fas fa-check-circle" /> Pass
+          </span>
+        ) : (
+          <span className="rd-status rd-status--fail">
+            <i className="fas fa-times-circle" /> Fail
+          </span>
+        ),
+    });
+  }
+
   return columns;
 }
 
 function rowKey(row: ChecksRow, index: number): string {
-  return `${row.id}-${row.resource}-${index}`;
+  return `${row.id}-${row.resource}-${row.scopeValue ?? ''}-${index}`;
 }
 
 function searchPredicate(row: ChecksRow, needle: string): boolean {
@@ -52,6 +82,7 @@ function searchPredicate(row: ChecksRow, needle: string): boolean {
     row.severity.toLowerCase().includes(needle) ||
     (row.category ?? '').toLowerCase().includes(needle) ||
     (row.title ?? '').toLowerCase().includes(needle) ||
+    (row.scopeValue ?? '').toLowerCase().includes(needle) ||
     (row.namespace ?? '').toLowerCase().includes(needle)
   );
 }
@@ -65,67 +96,41 @@ export const ChecksReportView: React.FC<ChecksReportViewProps> = ({
   exportFileLabel,
   showScope = false,
 }) => {
-  const rows = React.useMemo(() => flattenChecksReports(reports), [reports]);
-  const columns = React.useMemo(() => buildColumns(showScope), [showScope]);
-  const [flyoutRow, setFlyoutRow] = React.useState<ChecksRow | null>(null);
-  const [flyoutOpen, setFlyoutOpen] = React.useState(false);
-  const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
-  const flyoutRef = React.useRef<HTMLDivElement | null>(null);
-  const triggerRef = React.useRef<HTMLElement | null>(null);
-
-  const openFlyout = (row: ChecksRow) => {
-    triggerRef.current = document.activeElement as HTMLElement | null;
-    setFlyoutRow(row);
-    setFlyoutOpen(true);
-  };
-
-  const closeFlyout = () => setFlyoutOpen(false);
-
+  const passedParam = `${exportFileLabel}-passed`;
+  const [includePassed, setIncludePassed] = React.useState(() => getUrlParam(passedParam) === '1');
   React.useEffect(() => {
-    if (flyoutOpen) {
-      closeButtonRef.current?.focus();
-    } else {
-      triggerRef.current?.focus();
-    }
-  }, [flyoutOpen]);
+    setUrlParam(passedParam, includePassed ? '1' : null);
+  }, [includePassed, passedParam]);
 
-  React.useEffect(() => {
-    if (!flyoutOpen) {
-      return;
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        closeFlyout();
-        return;
-      }
-      if (e.key === 'Tab' && flyoutRef.current) {
-        const focusable = flyoutRef.current.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
-        if (focusable.length === 0) {
-          return;
-        }
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [flyoutOpen]);
+  const rows = React.useMemo(() => flattenChecksReports(reports, { includePassed }), [reports, includePassed]);
+  const passedCount = React.useMemo(() => countPassedChecks(reports), [reports]);
+  const columns = React.useMemo(() => buildColumns(showScope, includePassed), [showScope, includePassed]);
+  const flyout = useFlyout<ChecksRow>();
+
+  const passedToggle =
+    passedCount > 0 ? (
+      <div className="rd-view-toolbar">
+        <button type="button" className="rd-export-btn" onClick={() => setIncludePassed((v) => !v)} aria-pressed={includePassed}>
+          <i className={includePassed ? 'fas fa-eye-slash' : 'fas fa-eye'} />{' '}
+          {includePassed ? 'Hide passed checks' : `Show ${passedCount} passed check${passedCount === 1 ? '' : 's'}`}
+        </button>
+      </div>
+    ) : null;
 
   if (rows.length === 0) {
-    return <ReportCleanState message={cleanMessage} />;
+    return (
+      <>
+        {passedToggle}
+        <ReportCleanState message={cleanMessage} />
+      </>
+    );
   }
 
+  const row = flyout.row;
+  const scope = row ? scopeText(row) : '';
   return (
     <>
+      {passedToggle}
       <ReportDashboard
         rows={rows}
         columns={columns}
@@ -135,92 +140,70 @@ export const ChecksReportView: React.FC<ChecksReportViewProps> = ({
         defaultSortKey="severity"
         emptyMessage={emptyMessage}
         distributionLabel={distributionLabel}
-        onRowClick={openFlyout}
+        onRowClick={flyout.show}
         exportFileLabel={exportFileLabel}
         showNamespaceFilter={showScope}
       />
-      <div
-        className={`rd-flyout-overlay${flyoutOpen ? ' rd-flyout-overlay--open' : ''}`}
-        onClick={closeFlyout}
-      />
-      <div
-        ref={flyoutRef}
-        className={`rd-flyout${flyoutOpen ? ' rd-flyout--open' : ''}${
-          flyoutRow ? ` rd-flyout--${flyoutRow.severity.toLowerCase()}` : ''
-        }`}
-        role="dialog"
-        aria-modal="true"
-        aria-hidden={!flyoutOpen}
-        aria-labelledby="rd-flyout-title"
-      >
-        <button className="rd-flyout-close" ref={closeButtonRef} onClick={closeFlyout} aria-label="Close">
-          <i className="fa fa-times" />
-        </button>
-        {flyoutRow && (
-          <>
-            <div className="rd-flyout-header">
-              {flyoutRow.title && flyoutRow.title !== flyoutRow.id && (
-                <div className="rd-flyout-eyebrow">{flyoutRow.id}</div>
+      <DetailFlyout
+        open={flyout.open}
+        onClose={flyout.close}
+        severity={row?.severity}
+        eyebrow={row?.title && row.title !== row.id ? row.id : undefined}
+        title={row ? row.title ?? row.id : ''}
+        meta={
+          row && (
+            <>
+              <ScopePills
+                severity={row.severity}
+                category={row.category}
+                resource={row.resource}
+                namespace={row.namespace}
+                showNamespace={showScope}
+              />
+              {row.success && (
+                <span className="rd-status rd-status--pass">
+                  <i className="fas fa-check-circle" /> Passed
+                </span>
               )}
-              <h4 id="rd-flyout-title">{flyoutRow.title ?? flyoutRow.id}</h4>
-              <div className="rd-flyout-meta">
-                <span className={`rd-badge rd-badge--${flyoutRow.severity.toLowerCase()}`}>
-                  {flyoutRow.severity}
-                </span>
-                {flyoutRow.category && (
-                  <span className="rd-pill">
-                    <i className="fas fa-tag" />
-                    {flyoutRow.category}
-                  </span>
-                )}
-                <span className="rd-pill">
-                  <i className="fas fa-cube" />
-                  {flyoutRow.resource}
-                </span>
-                {showScope && flyoutRow.namespace && (
-                  <span className="rd-pill">
-                    <i className="fas fa-layer-group" />
-                    {flyoutRow.namespace}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="rd-flyout-body">
-              <div className="rd-flyout-section">
-                <h6>
-                  <i className="fas fa-align-left" />
-                  Description
-                </h6>
-                <p>{flyoutRow.description ?? <em className="rd-muted">Not available</em>}</p>
-              </div>
-              <div className="rd-flyout-section rd-flyout-section--messages">
-                <h6>
-                  <i className="fas fa-terminal" />
-                  Messages
-                </h6>
-                {flyoutRow.messages && flyoutRow.messages.length > 0 ? (
-                  <ul>
-                    {flyoutRow.messages.map((message, index) => (
-                      <li key={index}>{message}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>
-                    <em className="rd-muted">Not available</em>
-                  </p>
-                )}
-              </div>
-              <div className="rd-flyout-section rd-flyout-section--remediation">
-                <h6>
-                  <i className="fas fa-wrench" />
-                  Remediation
-                </h6>
-                <p>{flyoutRow.remediation ?? <em className="rd-muted">Not available</em>}</p>
-              </div>
-            </div>
+            </>
+          )
+        }
+      >
+        {row && (
+          <>
+            <FlyoutSection icon="fas fa-align-left" title="Description">
+              <p>{row.description ?? <NotAvailable />}</p>
+            </FlyoutSection>
+            {scope && (
+              <FlyoutSection icon="fas fa-crosshairs" title="Applies to">
+                <FlyoutFacts
+                  facts={[
+                    ['Type', row.scopeType],
+                    ['Value', row.scopeValue && <span className="rd-mono">{row.scopeValue}</span>],
+                  ]}
+                />
+              </FlyoutSection>
+            )}
+            <FlyoutSection icon="fas fa-terminal" title="Messages" className="rd-flyout-section--messages">
+              {row.messages && row.messages.length > 0 ? (
+                <ul>
+                  {row.messages.map((message, index) => (
+                    <li key={index}>{message}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>
+                  <NotAvailable />
+                </p>
+              )}
+            </FlyoutSection>
+            <FlyoutSection icon="fas fa-wrench" title="Remediation" className="rd-flyout-section--remediation">
+              <p>{row.remediation ?? <NotAvailable />}</p>
+            </FlyoutSection>
+            <ReportMetaSection meta={row.meta} />
           </>
         )}
-      </div>
+      </DetailFlyout>
     </>
   );
 };
