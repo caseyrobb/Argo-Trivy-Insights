@@ -48,13 +48,16 @@ src/
   # Shared components
   TabBar.tsx             # Tab navigation shared by AppView and SystemView
   ReportDashboard.tsx    # Main report container
+  DetailFlyout.tsx       # Side panel for a single finding (focus trap, facts list)
+  ReportMetaSection.tsx  # Flyout header pills + scanned-artifact/OS/scanner section
   
   # Report views (one per Trivy Operator report type)
   OverviewView.tsx       # Summary stats
   VulnerabilityReportView.tsx
   ExposedSecretReportView.tsx
-  ChecksReportView.tsx   # Config audit + RBAC assessment
+  ChecksReportView.tsx   # Config audit, RBAC and infra assessment
   SbomReportView.tsx     # Software bill of materials
+  ClusterComplianceReportView.tsx
   
   # Report data models
   trivyReport.ts         # Shared types and constants
@@ -63,6 +66,8 @@ src/
   exposedSecretReport.ts
   checksReport.ts
   sbomReport.ts
+  clusterComplianceReport.ts
+  reportDeduplication.ts # Keep only the newest report per scanned resource
   
   # Utilities
   api.ts                 # fetchManifest, fetchApplications (Argo API helpers)
@@ -76,6 +81,7 @@ src/
   OverviewView.css
   ReportDashboard.css
   SbomReportView.css
+  ClusterComplianceReportView.css
   css.d.ts               # CSS module types
   
   types.ts               # Argo CD extension API types
@@ -96,9 +102,13 @@ webpack.config.js        # React configured as external (provided by Argo CD)
    - Accept `reports` and filter props
    - Render table or summary
 
-3. **Add to TabBar**
-   - Register in `reportKinds.ts`
-   - Add tab to `TabBar.tsx` switch statement
+3. **Register the kind** in `reportKinds.ts` (`ReportKind`, `REPORT_KINDS`,
+   `TAB_ICON`, `KINDS_FOR_TAB`, `initialByKind`) and its label in
+   `REPORT_KIND_LABEL` (`trivyReport.ts`)
+   - Cluster-scoped CRDs that share a namespaced kind's `.report` schema
+     (e.g. `ClusterVulnerabilityReport`) are folded into that kind's tab via
+     `KINDS_FOR_TAB`; use `scopeFor()` for the row's `namespace` so they are
+     marked `(cluster)`
 
 4. **Update both views**
    - `AppView.tsx`: fetch and display
