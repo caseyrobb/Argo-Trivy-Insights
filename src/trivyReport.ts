@@ -1,3 +1,5 @@
+import type { ReportTab } from './reportKinds';
+
 export const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'] as const;
 
 export type Severity = (typeof SEVERITIES)[number];
@@ -17,21 +19,13 @@ export const SEVERITY_ICON: Record<Severity, string> = {
   UNKNOWN: 'fas fa-question-circle',
 };
 
-export const REPORT_KIND_LABEL: Record<
-  | 'Overview'
-  | 'VulnerabilityReport'
-  | 'ExposedSecretReport'
-  | 'ConfigAuditReport'
-  | 'RbacAssessmentReport'
-  | 'SbomReport'
-  | 'ClusterComplianceReport',
-  string
-> = {
+export const REPORT_KIND_LABEL: Record<ReportTab, string> = {
   Overview: 'Overview',
   VulnerabilityReport: 'Vulnerabilities',
   ExposedSecretReport: 'Exposed Secrets',
   ConfigAuditReport: 'Config Audit',
   RbacAssessmentReport: 'RBAC Assessment',
+  InfraAssessmentReport: 'Infra Assessment',
   SbomReport: 'SBOM',
   ClusterComplianceReport: 'Compliance',
 };
@@ -43,6 +37,20 @@ export const SOURCE_APP_FIELD = '__argocdApplication';
 
 export function applicationFor(report: any): string | undefined {
   return report?.[SOURCE_APP_FIELD];
+}
+
+// Shown in the Namespace column/filter for rows from cluster-scoped report
+// CRDs (ClusterVulnerabilityReport etc.). Parentheses can't appear in a real
+// namespace name, so this never collides with one.
+export const CLUSTER_SCOPE_LABEL = '(cluster)';
+
+/** Namespace for namespaced reports, CLUSTER_SCOPE_LABEL for cluster-scoped ones. */
+export function scopeFor(report: any): string | undefined {
+  const namespace = report?.metadata?.namespace;
+  if (namespace) {
+    return namespace;
+  }
+  return typeof report?.kind === 'string' && report.kind.startsWith('Cluster') ? CLUSTER_SCOPE_LABEL : undefined;
 }
 
 export function resourceLabelFor(report: any): string {
@@ -62,6 +70,12 @@ export function resourceLabelFor(report: any): string {
   }
   if (resourceName) {
     return resourceName;
+  }
+  // Image-keyed reports (e.g. a ClusterSbomReport shared across workloads)
+  // carry no workload labels - the image is the most meaningful identity.
+  const artifact = report?.report?.artifact;
+  if (artifact?.repository) {
+    return artifact.tag ? `${artifact.repository}:${artifact.tag}` : artifact.repository;
   }
   return report?.metadata?.name ?? 'unknown';
 }

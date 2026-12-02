@@ -355,6 +355,16 @@ export const AppView: React.FC<AppViewProps> = ({ application, tree }) => {
               exportFileLabel="rbac-assessment-checks"
             />
           )}
+          {activeTab === 'InfraAssessmentReport' && (
+            <ChecksReportView
+              reports={streamedData}
+              searchPlaceholder="Filter by check, resource, category or severity..."
+              emptyMessage="No failed infra assessment checks match your filters."
+              cleanMessage="No failed infra assessment checks found for this application."
+              distributionLabel="Infra Assessment Distribution"
+              exportFileLabel="infra-assessment-checks"
+            />
+          )}
           {activeTab === 'SbomReport' && <SbomReportView reports={streamedData} appName={appName} />}
           {activeTab === 'ClusterComplianceReport' && (
             <ClusterComplianceReportView reports={streamedData} urlKey="compliance" />
@@ -363,6 +373,7 @@ export const AppView: React.FC<AppViewProps> = ({ application, tree }) => {
             activeTab !== 'ExposedSecretReport' &&
             activeTab !== 'ConfigAuditReport' &&
             activeTab !== 'RbacAssessmentReport' &&
+            activeTab !== 'InfraAssessmentReport' &&
             activeTab !== 'SbomReport' &&
             activeTab !== 'ClusterComplianceReport' && (
               <div className="rd-panel tv-fallback">

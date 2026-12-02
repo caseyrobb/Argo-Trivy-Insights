@@ -1,4 +1,4 @@
-import { applicationFor, resourceLabelFor } from './trivyReport';
+import { applicationFor, resourceLabelFor, scopeFor } from './trivyReport';
 
 export interface SbomComponentRow {
   id: string;
@@ -75,7 +75,7 @@ export function flattenSbomReports(reports: unknown[]): SbomComponentRow[] {
 
   for (const report of reports) {
     const resource = resourceLabelFor(report);
-    const namespace = (report as any)?.metadata?.namespace;
+    const namespace = scopeFor(report);
     const application = applicationFor(report);
     const components = (report as any)?.report?.components?.components;
     if (!Array.isArray(components)) {

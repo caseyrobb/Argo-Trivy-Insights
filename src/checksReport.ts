@@ -1,4 +1,4 @@
-import { applicationFor, resourceLabelFor } from './trivyReport';
+import { applicationFor, resourceLabelFor, scopeFor } from './trivyReport';
 
 export interface ChecksRow {
   id: string;
@@ -18,7 +18,7 @@ export function flattenChecksReports(reports: unknown[]): ChecksRow[] {
 
   for (const report of reports) {
     const resource = resourceLabelFor(report);
-    const namespace = (report as any)?.metadata?.namespace;
+    const namespace = scopeFor(report);
     const application = applicationFor(report);
     const checks = (report as any)?.report?.checks;
     if (!Array.isArray(checks)) {

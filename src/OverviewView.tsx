@@ -44,6 +44,7 @@ const FINDING_KINDS: ReportKind[] = [
   'ExposedSecretReport',
   'ConfigAuditReport',
   'RbacAssessmentReport',
+  'InfraAssessmentReport',
 ];
 
 interface OverviewViewProps {
@@ -233,6 +234,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       secret: flattenExposedSecretReports(dataFor(byKind.ExposedSecretReport)),
       config: flattenChecksReports(dataFor(byKind.ConfigAuditReport)),
       rbac: flattenChecksReports(dataFor(byKind.RbacAssessmentReport)),
+      infra: flattenChecksReports(dataFor(byKind.InfraAssessmentReport)),
       sbom: flattenSbomReports(dataFor(byKind.SbomReport)),
       compliance: flattenClusterComplianceReports(dataFor(byKind.ClusterComplianceReport)),
     }),
@@ -256,19 +258,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     ExposedSecretReport: rows.secret,
     ConfigAuditReport: rows.config,
     RbacAssessmentReport: rows.rbac,
+    InfraAssessmentReport: rows.infra,
   };
 
   const anyFindingKindVisible = FINDING_KINDS.some((kind) => visibleKinds[kind]);
 
   const combinedSeverityCounts = React.useMemo(
-    () => computeSeverityCounts([...rows.vuln, ...rows.secret, ...rows.config, ...rows.rbac]),
+    () => computeSeverityCounts([...rows.vuln, ...rows.secret, ...rows.config, ...rows.rbac, ...rows.infra]),
     [rows]
   );
 
-  const totalFindings = rows.vuln.length + rows.secret.length + rows.config.length + rows.rbac.length;
+  const totalFindings =
+    rows.vuln.length + rows.secret.length + rows.config.length + rows.rbac.length + rows.infra.length;
 
   const allFindingRows = React.useMemo(
-    () => [...rows.vuln, ...rows.secret, ...rows.config, ...rows.rbac],
+    () => [...rows.vuln, ...rows.secret, ...rows.config, ...rows.rbac, ...rows.infra],
     [rows]
   );
   const uniqueResourceCount = React.useMemo(
@@ -293,7 +297,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   );
 
   const leaderboard = React.useMemo(
-    () => computeResourceRisk([rows.vuln, rows.secret, rows.config, rows.rbac]),
+    () => computeResourceRisk([rows.vuln, rows.secret, rows.config, rows.rbac, rows.infra]),
     [rows]
   );
 
@@ -312,6 +316,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const rbacCategories = React.useMemo(
     () => computeRanked(rows.rbac, (row) => row.category, { limit: RANKED_LIST_LIMIT }),
     [rows.rbac]
+  );
+  const infraCategories = React.useMemo(
+    () => computeRanked(rows.infra, (row) => row.category, { limit: RANKED_LIST_LIMIT }),
+    [rows.infra]
   );
   const secretCategories = React.useMemo(
     () => computeRanked(rows.secret, (row) => row.category, { limit: RANKED_LIST_LIMIT }),
@@ -339,7 +347,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   }, [rows.compliance]);
 
   const totalRows =
-    rows.vuln.length + rows.secret.length + rows.config.length + rows.rbac.length + rows.sbom.length + rows.compliance.length;
+    rows.vuln.length +
+    rows.secret.length +
+    rows.config.length +
+    rows.rbac.length +
+    rows.infra.length +
+    rows.sbom.length +
+    rows.compliance.length;
 
   if (isLoading) {
     return (
@@ -543,6 +557,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {(visibleKinds.SbomReport ||
         visibleKinds.ConfigAuditReport ||
         visibleKinds.RbacAssessmentReport ||
+        visibleKinds.InfraAssessmentReport ||
         visibleKinds.ExposedSecretReport) && (
         <div className="ov-two-col">
           {visibleKinds.SbomReport && (
@@ -593,7 +608,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
           )}
 
-          {(visibleKinds.ConfigAuditReport || visibleKinds.RbacAssessmentReport || visibleKinds.ExposedSecretReport) && (
+          {(visibleKinds.ConfigAuditReport ||
+            visibleKinds.RbacAssessmentReport ||
+            visibleKinds.InfraAssessmentReport ||
+            visibleKinds.ExposedSecretReport) && (
             <div className="ov-stacked-col">
               {visibleKinds.ConfigAuditReport && (
                 <div className="rd-panel">
@@ -612,6 +630,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     <RankedList entries={rbacCategories} />
                   ) : (
                     <PositiveNote message="No failed RBAC checks found." />
+                  )}
+                </div>
+              )}
+              {visibleKinds.InfraAssessmentReport && (
+                <div className="rd-panel">
+                  <h5>Top Failed Infra Assessment Categories</h5>
+                  {infraCategories.length > 0 ? (
+                    <RankedList entries={infraCategories} />
+                  ) : (
+                    <PositiveNote message="No failed infra assessment checks found." />
                   )}
                 </div>
               )}

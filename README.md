@@ -4,13 +4,14 @@
 [![GitHub Release](https://img.shields.io/github/v/release/DeWildeDaan/argo-trivy-insights?logo=github)](https://github.com/DeWildeDaan/argo-trivy-insights/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Unified security insights for Argo CD applications. View [Trivy Operator](https://aquasecurity.github.io/trivy-operator/) scan results directly in Argo CD—vulnerabilities, exposed secrets, configuration audits, RBAC assessments, and SBOMs—all in one place.
+Unified security insights for Argo CD applications. View [Trivy Operator](https://aquasecurity.github.io/trivy-operator/) scan results directly in Argo CD—vulnerabilities, exposed secrets, configuration audits, RBAC and infrastructure assessments, SBOMs and compliance—all in one place.
 
 ## Features
 
 - **Per-Application View**: "Trivy Insights" tab on Argo CD Application details
 - **Cluster-Wide Dashboard**: Aggregate security data across all applications from the sidebar
-- **Scan Reports**: Overview, Vulnerabilities, Exposed Secrets, Configuration Audit, RBAC Assessment, SBOM and Cluster Compliance Reports
+- **Scan Reports**: Overview, Vulnerabilities, Exposed Secrets, Configuration Audit, RBAC Assessment, Infra Assessment, SBOM and Cluster Compliance Reports
+- **Cluster-scoped reports**: `ClusterVulnerabilityReport`, `ClusterConfigAuditReport`, `ClusterRbacAssessmentReport`, `ClusterInfraAssessmentReport` and `ClusterSbomReport` are shown alongside their namespaced counterparts, marked with a `(cluster)` namespace
 - **Fast Filtering**: Filter by namespace and resource on the cluster-wide view
 - **Zero Bundled Dependencies**: Uses Argo CD's built-in React, keeping the extension lightweight
 - **Deeplinks & Exports**: Easely share your findings by exporting them in or sharing a link.SBOM is exported in CycloneDX standard JSON file, all other findings are exported in CSV format.
@@ -88,7 +89,9 @@ The extension provides two integrated views:
    - Includes namespace and application filters
    - Fetches all applications, resolves each one's reports
 
-Both views share report components (Overview, Vulnerabilities, Secrets, Audit, SBOM, RBAC) for a consistent experience.
+Both views share report components (Overview, Vulnerabilities, Secrets, Audit, RBAC, Infra, SBOM) for a consistent experience.
+
+> **Note:** reports are discovered through each Application's resource tree (via `ownerReferences`). A cluster-scoped report only appears if the resource it was generated for (e.g. a `ClusterRole` or `Node`) is part of an Argo CD Application's tree - the Argo CD API offers no way to list arbitrary cluster resources.
 
 ### How to Access
 

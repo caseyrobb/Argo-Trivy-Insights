@@ -507,6 +507,17 @@ export const SystemView: React.FC = () => {
                 showScope
               />
             )}
+            {activeTab === 'InfraAssessmentReport' && (
+              <ChecksReportView
+                reports={streamedData}
+                searchPlaceholder="Filter by check, resource, category or severity..."
+                emptyMessage="No failed infra assessment checks match your filters."
+                cleanMessage="No failed infra assessment checks found across the cluster."
+                distributionLabel="Infra Assessment Distribution"
+                exportFileLabel="sys-infra-assessment-checks"
+                showScope
+              />
+            )}
             {activeTab === 'SbomReport' && <SbomReportView reports={streamedData} appName="cluster" showScope urlKey="sys-sbom" />}
             {activeTab === 'ClusterComplianceReport' && (
               <ClusterComplianceReportView reports={streamedData} urlKey="sys-compliance" />
@@ -515,6 +526,7 @@ export const SystemView: React.FC = () => {
               activeTab !== 'ExposedSecretReport' &&
               activeTab !== 'ConfigAuditReport' &&
               activeTab !== 'RbacAssessmentReport' &&
+              activeTab !== 'InfraAssessmentReport' &&
               activeTab !== 'SbomReport' &&
               activeTab !== 'ClusterComplianceReport' && (
                 <div className="rd-panel tv-fallback">

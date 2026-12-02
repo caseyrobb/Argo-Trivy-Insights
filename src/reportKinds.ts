@@ -3,6 +3,7 @@ export type ReportKind =
   | 'ExposedSecretReport'
   | 'ConfigAuditReport'
   | 'RbacAssessmentReport'
+  | 'InfraAssessmentReport'
   | 'SbomReport'
   | 'ClusterComplianceReport';
 
@@ -13,6 +14,7 @@ export const REPORT_KINDS: ReportKind[] = [
   'ExposedSecretReport',
   'ConfigAuditReport',
   'RbacAssessmentReport',
+  'InfraAssessmentReport',
   'SbomReport',
   'ClusterComplianceReport',
 ];
@@ -25,18 +27,21 @@ export const TAB_ICON: Record<ReportTab, string> = {
   ExposedSecretReport: 'fa-key',
   ConfigAuditReport: 'fa-clipboard-check',
   RbacAssessmentReport: 'fa-user-shield',
+  InfraAssessmentReport: 'fa-server',
   SbomReport: 'fa-cubes',
   ClusterComplianceReport: 'fa-balance-scale',
 };
 
-// Some report kinds have a cluster-scoped counterpart CRD that shares the
-// same report schema - fold those into the same tab.
+// Most report kinds have a cluster-scoped counterpart CRD that shares the
+// same `.report` schema - fold those into the same tab. Rows from the
+// cluster-scoped kind are marked via `scopeFor` in trivyReport.ts.
 export const KINDS_FOR_TAB: Record<ReportKind, string[]> = {
-  VulnerabilityReport: ['VulnerabilityReport'],
+  VulnerabilityReport: ['VulnerabilityReport', 'ClusterVulnerabilityReport'],
   ExposedSecretReport: ['ExposedSecretReport'],
-  ConfigAuditReport: ['ConfigAuditReport'],
+  ConfigAuditReport: ['ConfigAuditReport', 'ClusterConfigAuditReport'],
   RbacAssessmentReport: ['RbacAssessmentReport', 'ClusterRbacAssessmentReport'],
-  SbomReport: ['SbomReport'],
+  InfraAssessmentReport: ['InfraAssessmentReport', 'ClusterInfraAssessmentReport'],
+  SbomReport: ['SbomReport', 'ClusterSbomReport'],
   ClusterComplianceReport: ['ClusterComplianceReport'],
 };
 
@@ -56,6 +61,7 @@ export const initialByKind: Record<ReportKind, FetchState> = {
   ExposedSecretReport: { status: 'idle' },
   ConfigAuditReport: { status: 'idle' },
   RbacAssessmentReport: { status: 'idle' },
+  InfraAssessmentReport: { status: 'idle' },
   SbomReport: { status: 'idle' },
   ClusterComplianceReport: { status: 'idle' },
 };

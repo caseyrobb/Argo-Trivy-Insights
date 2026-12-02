@@ -1,4 +1,4 @@
-import { applicationFor, resourceLabelFor } from './trivyReport';
+import { applicationFor, resourceLabelFor, scopeFor } from './trivyReport';
 
 export interface ExposedSecretRow {
   id: string;
@@ -17,7 +17,7 @@ export function flattenExposedSecretReports(reports: unknown[]): ExposedSecretRo
 
   for (const report of reports) {
     const resource = resourceLabelFor(report);
-    const namespace = (report as any)?.metadata?.namespace;
+    const namespace = scopeFor(report);
     const application = applicationFor(report);
     const secrets = (report as any)?.report?.secrets;
     if (!Array.isArray(secrets)) {
