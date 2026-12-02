@@ -1,9 +1,12 @@
 import * as React from 'react';
 
+import { DetailFlyout, FlyoutFacts, FlyoutSection, useFlyout } from './DetailFlyout';
 import { downloadBlob, formatTimestampForFilename, slugifyForFilename } from './exportUtils';
 import './ReportDashboard.css';
 import './SbomReportView.css';
-import { buildCycloneDxBom, flattenSbomReports, SbomComponentRow } from './sbomReport';
+import { ReportMetaSection } from './ReportMetaSection';
+import { buildCycloneDxBom, flattenSbomReports, SbomComponentRow, SbomDependencyRef } from './sbomReport';
+import { CLUSTER_SCOPE_LABEL, formatTimestamp } from './trivyReport';
 import { getUrlParam, setUrlParam } from './urlState';
 
 const PAGE_SIZE = 10;
@@ -42,6 +45,136 @@ function rowKey(row: SbomComponentRow, index: number): string {
   return `${row.id}-${row.resource}-${index}`;
 }
 
+// Dependency lists can run into the hundreds for an image's root package -
+// show a bounded slice and say how many were left out.
+const DEPENDENCY_LIST_LIMIT = 50;
+
+const DependencyList: React.FC<{ refs: SbomDependencyRef[]; empty: string }> = ({ refs, empty }) => {
+  if (refs.length === 0) {
+    return (
+      <p>
+        <em className="rd-muted">{empty}</em>
+      </p>
+    );
+  }
+  const shown = refs.slice(0, DEPENDENCY_LIST_LIMIT);
+  return (
+    <>
+      <ul className="sbom-dep-list">
+        {shown.map((dep) => (
+          <li key={dep.ref} className="rd-mono" title={dep.ref}>
+            {dep.label}
+          </li>
+        ))}
+      </ul>
+      {refs.length > shown.length && <p className="rd-muted">…and {refs.length - shown.length} more</p>}
+    </>
+  );
+};
+
+const SbomComponentDetails: React.FC<{ row: SbomComponentRow }> = ({ row }) => (
+  <>
+    <FlyoutSection icon="fas fa-cube" title="Component">
+      <FlyoutFacts
+        facts={[
+          ['Name', row.name],
+          ['Group', row.group],
+          ['Version', row.version],
+          ['Type', row.type],
+          ['PURL', row.purl && <span className="rd-mono">{row.purl}</span>],
+          ['BOM ref', <span className="rd-mono">{row.id}</span>],
+        ]}
+      />
+    </FlyoutSection>
+    <FlyoutSection icon="fas fa-file-contract" title="Licenses">
+      {row.licenseDetails.length > 0 ? (
+        <ul>
+          {row.licenseDetails.map((license) => (
+            <li key={license.name}>
+              {license.url ? (
+                <a className="rd-link" href={license.url} target="_blank" rel="noopener noreferrer">
+                  {license.name}
+                </a>
+              ) : (
+                license.name
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>
+          <em className="rd-muted">Not specified</em>
+        </p>
+      )}
+    </FlyoutSection>
+    {(row.supplier || row.supplierUrls.length > 0 || row.supplierContacts.length > 0) && (
+      <FlyoutSection icon="fas fa-building" title="Supplier">
+        <FlyoutFacts
+          facts={[
+            ['Name', row.supplier],
+            [
+              'URL',
+              row.supplierUrls.length > 0 &&
+                row.supplierUrls.map((url) => (
+                  <div key={url}>
+                    <a className="rd-link" href={url} target="_blank" rel="noopener noreferrer">
+                      {url}
+                    </a>
+                  </div>
+                )),
+            ],
+            [
+              'Contact',
+              row.supplierContacts.length > 0 &&
+                row.supplierContacts.map((contact, index) => (
+                  <div key={index}>{[contact.name, contact.email, contact.phone].filter(Boolean).join(' · ')}</div>
+                )),
+            ],
+          ]}
+        />
+      </FlyoutSection>
+    )}
+    {row.hashes.length > 0 && (
+      <FlyoutSection icon="fas fa-fingerprint" title="Hashes">
+        <FlyoutFacts facts={row.hashes.map((hash) => [hash.alg, <span className="rd-mono">{hash.content}</span>])} />
+      </FlyoutSection>
+    )}
+    <FlyoutSection icon="fas fa-sitemap" title={`Depends on (${row.dependsOn.length})`}>
+      <DependencyList refs={row.dependsOn} empty="No direct dependencies recorded." />
+    </FlyoutSection>
+    <FlyoutSection icon="fas fa-level-up-alt" title={`Required by (${row.dependedOnBy.length})`}>
+      <DependencyList refs={row.dependedOnBy} empty="Not required by any other component." />
+    </FlyoutSection>
+    {row.properties.length > 0 && (
+      <FlyoutSection icon="fas fa-list" title="Properties">
+        {/* Property names repeat (e.g. several aquasecurity:trivy:FilePath), so don't use FlyoutFacts' label keys. */}
+        <dl className="rd-facts">
+          {row.properties.map((property, index) => (
+            <React.Fragment key={index}>
+              <dt>{property.name}</dt>
+              <dd className="rd-mono">{property.value}</dd>
+            </React.Fragment>
+          ))}
+        </dl>
+      </FlyoutSection>
+    )}
+    <FlyoutSection icon="fas fa-file-code" title="SBOM document">
+      <FlyoutFacts
+        facts={[
+          ['Describes', row.sbom.subject],
+          ['Format', [row.sbom.bomFormat, row.sbom.specVersion].filter(Boolean).join(' ')],
+          ['Serial', row.sbom.serialNumber && <span className="rd-mono">{row.sbom.serialNumber}</span>],
+          ['Generated', formatTimestamp(row.sbom.timestamp)],
+          ['Tools', row.sbom.tools.join(', ')],
+          ['Components', row.sbom.componentsCount],
+          ['Dependencies', row.sbom.dependenciesCount],
+        ]}
+      />
+    </FlyoutSection>
+    <ReportMetaSection meta={row.meta} />
+  </>
+);
+
 export const SbomReportView: React.FC<SbomReportViewProps> = ({
   reports,
   appName,
@@ -49,6 +182,7 @@ export const SbomReportView: React.FC<SbomReportViewProps> = ({
   urlKey = 'sbom',
 }) => {
   const allRows = React.useMemo(() => flattenSbomReports(reports), [reports]);
+  const flyout = useFlyout<SbomComponentRow>();
 
   const types = React.useMemo(() => Array.from(new Set(allRows.map((row) => row.type))).sort(), [allRows]);
   const namespaces = React.useMemo(
@@ -149,6 +283,7 @@ export const SbomReportView: React.FC<SbomReportViewProps> = ({
     return typeScopedRows.filter(
       (row) =>
         row.name.toLowerCase().includes(needle) ||
+        (row.group ?? '').toLowerCase().includes(needle) ||
         row.resource.toLowerCase().includes(needle) ||
         row.type.toLowerCase().includes(needle) ||
         row.version.toLowerCase().includes(needle) ||
@@ -399,7 +534,7 @@ export const SbomReportView: React.FC<SbomReportViewProps> = ({
               </tr>
             )}
             {pageRows.map((row, index) => (
-              <tr key={rowKey(row, index)}>
+              <tr key={rowKey(row, index)} className="rd-row-clickable" onClick={() => flyout.show(row)}>
                 <td>{row.name}</td>
                 {showScope && <td>{row.namespace ?? '-'}</td>}
                 <td>{row.resource}</td>
@@ -426,6 +561,33 @@ export const SbomReportView: React.FC<SbomReportViewProps> = ({
           </tbody>
         </table>
       </div>
+      <DetailFlyout
+        open={flyout.open}
+        onClose={flyout.close}
+        eyebrow={flyout.row?.group}
+        title={flyout.row ? `${flyout.row.name}@${flyout.row.version}` : ''}
+        meta={
+          flyout.row && (
+            <>
+              <span className="rd-badge" style={{ backgroundColor: colorForValue(flyout.row.type, types) }}>
+                {flyout.row.type}
+              </span>
+              <span className="rd-pill">
+                <i className="fas fa-cube" />
+                {flyout.row.resource}
+              </span>
+              {flyout.row.namespace && (showScope || flyout.row.namespace === CLUSTER_SCOPE_LABEL) && (
+                <span className="rd-pill">
+                  <i className={flyout.row.namespace === CLUSTER_SCOPE_LABEL ? 'fas fa-globe' : 'fas fa-layer-group'} />
+                  {flyout.row.namespace === CLUSTER_SCOPE_LABEL ? 'Cluster-scoped' : flyout.row.namespace}
+                </span>
+              )}
+            </>
+          )
+        }
+      >
+        {flyout.row && <SbomComponentDetails row={flyout.row} />}
+      </DetailFlyout>
     </div>
   );
 };

@@ -115,7 +115,7 @@ export const NotAvailable: React.FC = () => <em className="rd-muted">Not availab
 
 /** Definition list of label/value pairs; entries with an empty value are skipped. */
 export const FlyoutFacts: React.FC<{ facts: Array<[string, React.ReactNode]> }> = ({ facts }) => {
-  const present = facts.filter(([, value]) => value !== undefined && value !== null && value !== '');
+  const present = facts.filter(([, value]) => value !== undefined && value !== null && value !== '' && value !== false);
   if (present.length === 0) {
     return (
       <p>
