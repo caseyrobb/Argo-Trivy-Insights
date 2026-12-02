@@ -57,7 +57,9 @@ src/
   ExposedSecretReportView.tsx
   ChecksReportView.tsx   # Config audit, RBAC and infra assessment
   SbomReportView.tsx     # Software bill of materials
+  SbomComponentDetails.tsx      # SBOM component flyout body
   ClusterComplianceReportView.tsx
+  ComplianceControlDetails.tsx  # Compliance framework panel + control flyout body
   
   # Report data models
   trivyReport.ts         # Shared types and constants

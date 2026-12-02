@@ -1,4 +1,4 @@
-import { Severity } from './trivyReport';
+import { RawManifest, Severity } from './trivyReport';
 
 export type ComplianceStatus = 'pass' | 'fail' | 'manual';
 
@@ -58,14 +58,14 @@ function idsOf(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return [];
   }
-  return value.map((entry: any) => entry?.id).filter((id): id is string => typeof id === 'string' && !!id);
+  return value.map((entry: RawManifest) => entry?.id).filter((id): id is string => typeof id === 'string' && !!id);
 }
 
 function stringsOf(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && !!v) : [];
 }
 
-function findingsOf(result: any): ComplianceFinding[] {
+function findingsOf(result: RawManifest): ComplianceFinding[] {
   if (!Array.isArray(result?.checks)) {
     return [];
   }
@@ -89,7 +89,7 @@ function findingsOf(result: any): ComplianceFinding[] {
   return findings;
 }
 
-function statusFromDetail(result: any, findings: ComplianceFinding[]): ComplianceStatus | undefined {
+function statusFromDetail(result: RawManifest, findings: ComplianceFinding[]): ComplianceStatus | undefined {
   const raw = typeof result?.status === 'string' ? result.status.toLowerCase() : '';
   if (raw === 'pass' || raw === 'fail' || raw === 'manual') {
     return raw;
@@ -104,21 +104,21 @@ export function flattenClusterComplianceReports(reports: unknown[]): ComplianceI
   const instances: ComplianceInstance[] = [];
 
   for (const report of reports) {
-    const compliance = (report as any)?.spec?.compliance;
+    const compliance = (report as RawManifest)?.spec?.compliance;
     if (!compliance?.type) {
       continue;
     }
 
     const specControls = Array.isArray(compliance.controls) ? compliance.controls : [];
-    const specById = new Map<string, any>();
+    const specById = new Map<string, RawManifest>();
     for (const control of specControls) {
       if (control?.id) {
         specById.set(String(control.id), control);
       }
     }
 
-    const controlChecks = (report as any)?.status?.summaryReport?.controlCheck;
-    const checksById = new Map<string, any>();
+    const controlChecks = (report as RawManifest)?.status?.summaryReport?.controlCheck;
+    const checksById = new Map<string, RawManifest>();
     if (Array.isArray(controlChecks)) {
       for (const check of controlChecks) {
         if (check?.id) {
@@ -127,8 +127,8 @@ export function flattenClusterComplianceReports(reports: unknown[]): ComplianceI
       }
     }
 
-    const detailReport = (report as any)?.status?.detailReport;
-    const detailById = new Map<string, any>();
+    const detailReport = (report as RawManifest)?.status?.detailReport;
+    const detailById = new Map<string, RawManifest>();
     if (Array.isArray(detailReport?.results)) {
       for (const result of detailReport.results) {
         if (result?.id) {
@@ -171,9 +171,9 @@ export function flattenClusterComplianceReports(reports: unknown[]): ComplianceI
       };
     });
 
-    const spec = (report as any)?.spec ?? {};
+    const spec = (report as RawManifest)?.spec ?? {};
     instances.push({
-      name: (report as any)?.metadata?.name ?? compliance.id ?? compliance.type,
+      name: (report as RawManifest)?.metadata?.name ?? compliance.id ?? compliance.type,
       typeId: compliance.type,
       title: compliance.title ?? compliance.type,
       version: compliance.version,
@@ -182,9 +182,9 @@ export function flattenClusterComplianceReports(reports: unknown[]): ComplianceI
       relatedResources: stringsOf(compliance.relatedResources),
       reportType: spec.reportType || undefined,
       cron: spec.cron || undefined,
-      passCount: (report as any)?.status?.summary?.passCount ?? 0,
-      failCount: (report as any)?.status?.summary?.failCount ?? 0,
-      updateTimestamp: (report as any)?.status?.updateTimestamp,
+      passCount: (report as RawManifest)?.status?.summary?.passCount ?? 0,
+      failCount: (report as RawManifest)?.status?.summary?.failCount ?? 0,
+      updateTimestamp: (report as RawManifest)?.status?.updateTimestamp,
       hasDetailReport: detailById.size > 0,
       controls,
     });

@@ -1,4 +1,4 @@
-import { applicationFor, ReportMeta, reportMetaFor, resourceLabelFor, scopeFor } from './trivyReport';
+import { applicationFor, RawManifest, ReportMeta, reportMetaFor, resourceLabelFor, scopeFor } from './trivyReport';
 
 // Shared by ConfigAuditReport, RbacAssessmentReport, InfraAssessmentReport and
 // their Cluster* counterparts - all use the same `.report.checks` schema.
@@ -33,7 +33,7 @@ export function flattenChecksReports(reports: unknown[], options: FlattenChecksO
     const resource = resourceLabelFor(report);
     const namespace = scopeFor(report);
     const application = applicationFor(report);
-    const checks = (report as any)?.report?.checks;
+    const checks = (report as RawManifest)?.report?.checks;
     if (!Array.isArray(checks)) {
       continue;
     }
@@ -72,7 +72,7 @@ export function flattenChecksReports(reports: unknown[], options: FlattenChecksO
 export function countPassedChecks(reports: unknown[]): number {
   let count = 0;
   for (const report of reports) {
-    const checks = (report as any)?.report?.checks;
+    const checks = (report as RawManifest)?.report?.checks;
     if (Array.isArray(checks)) {
       for (const check of checks) {
         if (check?.checkID && check.success === true) {

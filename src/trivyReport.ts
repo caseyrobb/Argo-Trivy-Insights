@@ -1,5 +1,11 @@
 import type { ReportTab } from './reportKinds';
 
+// Report manifests arrive as untyped JSON from the Argo CD resource API, and
+// Trivy can leave any field missing while a scan is in progress. Parsers read
+// them defensively with optional chaining instead of trusting a full CRD type,
+// so this is deliberately `any`.
+export type RawManifest = any;
+
 export const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'] as const;
 
 export type Severity = (typeof SEVERITIES)[number];
@@ -45,7 +51,7 @@ export function applicationFor(report: any): string | undefined {
 export const CLUSTER_SCOPE_LABEL = '(cluster)';
 
 /** Namespace for namespaced reports, CLUSTER_SCOPE_LABEL for cluster-scoped ones. */
-export function scopeFor(report: any): string | undefined {
+export function scopeFor(report: RawManifest): string | undefined {
   const namespace = report?.metadata?.namespace;
   if (namespace) {
     return namespace;
@@ -98,7 +104,7 @@ export interface ReportMeta {
   updateTimestamp?: string;
 }
 
-export function reportMetaFor(report: any): ReportMeta {
+export function reportMetaFor(report: RawManifest): ReportMeta {
   const body = report?.report ?? {};
   const artifact = body.artifact ?? {};
   const registry = body.registry?.server;

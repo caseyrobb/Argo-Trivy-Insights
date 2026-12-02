@@ -1,4 +1,4 @@
-import { applicationFor, ReportMeta, reportMetaFor, resourceLabelFor, scopeFor } from './trivyReport';
+import { applicationFor, RawManifest, ReportMeta, reportMetaFor, resourceLabelFor, scopeFor } from './trivyReport';
 
 export interface SbomHash {
   alg: string;
@@ -63,7 +63,7 @@ export interface SbomComponentRow {
   sbom: SbomDocumentMeta;
 }
 
-function licenseDetailsFor(component: any): SbomLicense[] {
+function licenseDetailsFor(component: RawManifest): SbomLicense[] {
   const licenses = component?.licenses;
   if (!Array.isArray(licenses)) {
     return [];
@@ -78,7 +78,7 @@ function licenseDetailsFor(component: any): SbomLicense[] {
   return result;
 }
 
-function arrayOf<T>(value: unknown, map: (item: any) => T | undefined): T[] {
+function arrayOf<T>(value: unknown, map: (item: RawManifest) => T | undefined): T[] {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -92,12 +92,12 @@ function arrayOf<T>(value: unknown, map: (item: any) => T | undefined): T[] {
   return result;
 }
 
-function componentLabel(component: any): string {
+function componentLabel(component: RawManifest): string {
   const name = component?.group ? `${component.group}/${component.name}` : component?.name;
   return component?.version ? `${name}@${component.version}` : name;
 }
 
-function documentMetaFor(report: any): SbomDocumentMeta {
+function documentMetaFor(report: RawManifest): SbomDocumentMeta {
   const bom = report?.report?.components ?? {};
   const summary = report?.report?.summary ?? {};
   const subject = bom.metadata?.component;
@@ -199,7 +199,7 @@ export function flattenSbomReports(reports: unknown[]): SbomComponentRow[] {
     const resource = resourceLabelFor(report);
     const namespace = scopeFor(report);
     const application = applicationFor(report);
-    const bom = (report as any)?.report?.components;
+    const bom = (report as RawManifest)?.report?.components;
     const components = bom?.components;
     if (!Array.isArray(components)) {
       continue;
