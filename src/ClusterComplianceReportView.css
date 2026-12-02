@@ -40,3 +40,27 @@
 .ccr-status-icon--pass { background: rgba(24, 190, 148, 0.12); color: #18be94; }
 .ccr-status-icon--fail { background: rgba(224, 49, 31, 0.12); color: #e0311f; }
 .ccr-status-icon--manual { background: rgba(154, 167, 174, 0.12); color: #9aa7ae; }
+
+.ccr-framework-description {
+  margin: 0 0 0.9em 0;
+  color: var(--tv-muted);
+  line-height: 1.5;
+}
+
+.ccr-finding-list li {
+  background: var(--tv-surface);
+  border: 1px solid var(--tv-border-soft);
+  border-radius: 6px;
+  padding: 0.55em 0.8em;
+}
+
+.ccr-finding-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.ccr-finding-message {
+  margin-top: 0.3em;
+  color: var(--tv-text);
+}

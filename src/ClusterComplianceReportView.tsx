@@ -1,11 +1,17 @@
 import * as React from 'react';
 
-import { ComplianceControlRow, ComplianceInstance, flattenClusterComplianceReports } from './clusterComplianceReport';
+import {
+  ComplianceControlRow,
+  ComplianceFinding,
+  ComplianceInstance,
+  flattenClusterComplianceReports,
+} from './clusterComplianceReport';
+import { DetailFlyout, FlyoutFacts, FlyoutSection, NotAvailable, useFlyout } from './DetailFlyout';
 import { downloadBlob, formatTimestampForFilename, slugifyForFilename, toCsv } from './exportUtils';
 import './ReportDashboard.css';
 import './ClusterComplianceReportView.css';
 import { ReportCleanState, SeverityLegend } from './ReportDashboard';
-import { SEVERITIES, Severity, severityRank } from './trivyReport';
+import { formatTimestamp, SEVERITIES, Severity, severityRank } from './trivyReport';
 import { getUrlParam, setUrlParam } from './urlState';
 
 const PAGE_SIZE = 10;
@@ -46,6 +52,120 @@ function compareRows(a: ComplianceControlRow, b: ComplianceControlRow, key: Sort
   return av.localeCompare(bv);
 }
 
+// detailReport can list every failing resource in the cluster for a single
+// control - cap what the flyout renders.
+const FINDINGS_LIMIT = 100;
+
+const FindingList: React.FC<{ findings: ComplianceFinding[] }> = ({ findings }) => {
+  // Failing results first - they're the actionable ones.
+  const sorted = [...findings].sort((a, b) => Number(a.success) - Number(b.success));
+  const shown = sorted.slice(0, FINDINGS_LIMIT);
+  return (
+    <>
+      <ul className="ccr-finding-list">
+        {shown.map((finding, index) => (
+          <li key={`${finding.checkID}-${finding.target ?? ''}-${index}`}>
+            <div className="ccr-finding-head">
+              <span className={`rd-status rd-status--${finding.success ? 'pass' : 'fail'}`}>
+                <i className={finding.success ? 'fas fa-check-circle' : 'fas fa-times-circle'} />
+              </span>
+              <span className="rd-mono">{finding.target ?? <em className="rd-muted">No target</em>}</span>
+            </div>
+            <div className="rd-muted">
+              {finding.checkID}
+              {finding.title ? ` · ${finding.title}` : ''}
+            </div>
+            {finding.messages.map((message, i) => (
+              <div key={i} className="rd-mono ccr-finding-message">
+                {message}
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+      {sorted.length > shown.length && <p className="rd-muted">…and {sorted.length - shown.length} more</p>}
+    </>
+  );
+};
+
+const ControlDetails: React.FC<{ control: ComplianceControlRow; instance?: ComplianceInstance }> = ({
+  control,
+  instance,
+}) => {
+  // Remediation is per-check, but every finding of a control usually shares it.
+  const remediations = Array.from(new Set(control.findings.map((f) => f.remediation).filter((r): r is string => !!r)));
+  return (
+    <>
+      <FlyoutSection icon="fas fa-align-left" title="Description">
+        <p>{control.description ?? <NotAvailable />}</p>
+      </FlyoutSection>
+      <FlyoutSection icon="fas fa-cogs" title="Evaluation">
+        <FlyoutFacts
+          facts={[
+            ['Checks', control.checkIds.length > 0 && <span className="rd-mono">{control.checkIds.join(', ')}</span>],
+            ['Commands', control.commandIds.length > 0 && <span className="rd-mono">{control.commandIds.join(', ')}</span>],
+            ['Default status', control.defaultStatus],
+            [
+              'Mode',
+              control.checkIds.length === 0 && control.commandIds.length === 0
+                ? 'Manual - no automated check is defined for this control'
+                : undefined,
+            ],
+          ]}
+        />
+      </FlyoutSection>
+      <FlyoutSection icon="fas fa-server" title={`Results (${control.findings.length})`}>
+        {control.findings.length > 0 ? (
+          <FindingList findings={control.findings} />
+        ) : (
+          <p>
+            <em className="rd-muted">
+              {instance && !instance.hasDetailReport
+                ? 'Per-resource results are only recorded when the report type is "all".'
+                : 'No per-resource results recorded for this control.'}
+            </em>
+          </p>
+        )}
+      </FlyoutSection>
+      {remediations.length > 0 && (
+        <FlyoutSection icon="fas fa-wrench" title="Remediation" className="rd-flyout-section--remediation">
+          {remediations.map((remediation) => (
+            <p key={remediation}>{remediation}</p>
+          ))}
+        </FlyoutSection>
+      )}
+    </>
+  );
+};
+
+const FrameworkPanel: React.FC<{ instance: ComplianceInstance }> = ({ instance }) => (
+  <div className="rd-panel">
+    <h5>{instance.title}</h5>
+    {instance.description && <p className="ccr-framework-description">{instance.description}</p>}
+    <FlyoutFacts
+      facts={[
+        ['Framework', [instance.typeId, instance.version].filter(Boolean).join(' ')],
+        ['Platform', instance.platform],
+        ['Report type', instance.reportType],
+        ['Schedule', instance.cron && <span className="rd-mono">{instance.cron}</span>],
+        ['Last updated', formatTimestamp(instance.updateTimestamp)],
+        ['Report', instance.name],
+        [
+          'References',
+          instance.relatedResources.length > 0 &&
+            instance.relatedResources.map((url) => (
+              <div key={url}>
+                <a className="rd-link" href={url} target="_blank" rel="noopener noreferrer">
+                  {url}
+                </a>
+              </div>
+            )),
+        ],
+      ]}
+    />
+  </div>
+);
+
 interface ClusterComplianceReportViewProps {
   reports: unknown[];
   urlKey?: string;
@@ -72,58 +192,7 @@ export const ClusterComplianceReportView: React.FC<ClusterComplianceReportViewPr
     getUrlParam(`${urlKey}-dir`) === 'desc' ? 'desc' : 'asc'
   );
   const [page, setPage] = React.useState(0);
-  const [flyoutControl, setFlyoutControl] = React.useState<ComplianceControlRow | null>(null);
-  const [flyoutOpen, setFlyoutOpen] = React.useState(false);
-  const closeButtonRef = React.useRef<HTMLButtonElement | null>(null);
-  const flyoutRef = React.useRef<HTMLDivElement | null>(null);
-  const triggerRef = React.useRef<HTMLElement | null>(null);
-
-  const openFlyout = (control: ComplianceControlRow) => {
-    triggerRef.current = document.activeElement as HTMLElement | null;
-    setFlyoutControl(control);
-    setFlyoutOpen(true);
-  };
-
-  const closeFlyout = () => setFlyoutOpen(false);
-
-  React.useEffect(() => {
-    if (flyoutOpen) {
-      closeButtonRef.current?.focus();
-    } else {
-      triggerRef.current?.focus();
-    }
-  }, [flyoutOpen]);
-
-  React.useEffect(() => {
-    if (!flyoutOpen) {
-      return;
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        closeFlyout();
-        return;
-      }
-      if (e.key === 'Tab' && flyoutRef.current) {
-        const focusable = flyoutRef.current.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
-        if (focusable.length === 0) {
-          return;
-        }
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [flyoutOpen]);
+  const flyout = useFlyout<ComplianceControlRow>();
 
   const selectedInstance: ComplianceInstance | undefined = React.useMemo(() => {
     if (instances.length === 0) {
@@ -213,7 +282,8 @@ export const ClusterComplianceReportView: React.FC<ClusterComplianceReportViewPr
       (control) =>
         control.id.toLowerCase().includes(needle) ||
         control.name.toLowerCase().includes(needle) ||
-        (control.description ?? '').toLowerCase().includes(needle)
+        (control.description ?? '').toLowerCase().includes(needle) ||
+        control.checkIds.some((checkId) => checkId.toLowerCase().includes(needle))
     );
   }, [severityScopedRows, search]);
 
@@ -234,13 +304,17 @@ export const ClusterComplianceReportView: React.FC<ClusterComplianceReportViewPr
       return;
     }
     const csv = toCsv(
-      ['ID', 'Name', 'Severity', 'Status', 'Total Failing Resources', 'Description'],
+      ['ID', 'Name', 'Severity', 'Status', 'Total Failing Resources', 'Checks', 'Failing Targets', 'Description'],
       sortedRows.map((control) => [
         control.id,
         control.name,
         control.severity,
         control.status,
         control.totalFail !== undefined ? String(control.totalFail) : '',
+        control.checkIds.join(' '),
+        Array.from(
+          new Set(control.findings.filter((f) => !f.success && f.target).map((f) => f.target as string))
+        ).join('; '),
         control.description ?? '',
       ])
     );
@@ -302,6 +376,8 @@ export const ClusterComplianceReportView: React.FC<ClusterComplianceReportViewPr
           ))}
         </select>
       </div>
+
+      {selectedInstance && <FrameworkPanel instance={selectedInstance} />}
 
       <div className="rd-panel">
         <h5>Compliance Score</h5>
@@ -384,7 +460,7 @@ export const ClusterComplianceReportView: React.FC<ClusterComplianceReportViewPr
           <input
             className="rd-search"
             type="text"
-            placeholder="Filter by control ID, name or description..."
+            placeholder="Filter by control ID, name, check or description..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -474,7 +550,7 @@ export const ClusterComplianceReportView: React.FC<ClusterComplianceReportViewPr
               </tr>
             )}
             {pageRows.map((control) => (
-              <tr key={control.id} className="rd-row-clickable" onClick={() => openFlyout(control)}>
+              <tr key={control.id} className="rd-row-clickable" onClick={() => flyout.show(control)}>
                 <td>{control.id}</td>
                 <td>{control.name}</td>
                 <td>
@@ -496,53 +572,32 @@ export const ClusterComplianceReportView: React.FC<ClusterComplianceReportViewPr
         </table>
       </div>
 
-      <div className={`rd-flyout-overlay${flyoutOpen ? ' rd-flyout-overlay--open' : ''}`} onClick={closeFlyout} />
-      <div
-        ref={flyoutRef}
-        className={`rd-flyout${flyoutOpen ? ' rd-flyout--open' : ''}${
-          flyoutControl ? ` rd-flyout--${flyoutControl.severity.toLowerCase()}` : ''
-        }`}
-        role="dialog"
-        aria-modal="true"
-        aria-hidden={!flyoutOpen}
-        aria-labelledby="ccr-flyout-title"
+      <DetailFlyout
+        open={flyout.open}
+        onClose={flyout.close}
+        severity={flyout.row?.severity}
+        eyebrow={flyout.row?.id}
+        title={flyout.row?.name ?? ''}
+        meta={
+          flyout.row && (
+            <>
+              <span className={`rd-badge rd-badge--${flyout.row.severity.toLowerCase()}`}>{flyout.row.severity}</span>
+              <span className={`ccr-status-badge ccr-status-badge--${flyout.row.status}`}>
+                <i className={STATUS_ICON[flyout.row.status]} />
+                {STATUS_LABEL[flyout.row.status]}
+              </span>
+              {flyout.row.totalFail !== undefined && (
+                <span className="rd-pill">
+                  <i className="fas fa-server" />
+                  {flyout.row.totalFail} failing resource{flyout.row.totalFail === 1 ? '' : 's'}
+                </span>
+              )}
+            </>
+          )
+        }
       >
-        <button className="rd-flyout-close" ref={closeButtonRef} onClick={closeFlyout} aria-label="Close">
-          <i className="fa fa-times" />
-        </button>
-        {flyoutControl && (
-          <>
-            <div className="rd-flyout-header">
-              <div className="rd-flyout-eyebrow">{flyoutControl.id}</div>
-              <h4 id="ccr-flyout-title">{flyoutControl.name}</h4>
-              <div className="rd-flyout-meta">
-                <span className={`rd-badge rd-badge--${flyoutControl.severity.toLowerCase()}`}>
-                  {flyoutControl.severity}
-                </span>
-                <span className={`ccr-status-badge ccr-status-badge--${flyoutControl.status}`}>
-                  <i className={STATUS_ICON[flyoutControl.status]} />
-                  {STATUS_LABEL[flyoutControl.status]}
-                </span>
-                {flyoutControl.totalFail !== undefined && (
-                  <span className="rd-pill">
-                    <i className="fas fa-server" />
-                    {flyoutControl.totalFail} failing resource{flyoutControl.totalFail === 1 ? '' : 's'}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="rd-flyout-body">
-              <div className="rd-flyout-section">
-                <h6>
-                  <i className="fas fa-align-left" />
-                  Description
-                </h6>
-                <p>{flyoutControl.description ?? <em className="rd-muted">Not available</em>}</p>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
+        {flyout.row && <ControlDetails control={flyout.row} instance={selectedInstance} />}
+      </DetailFlyout>
     </div>
   );
 };
